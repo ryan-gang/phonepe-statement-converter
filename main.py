@@ -71,17 +71,22 @@ def clean_file(file: str, logger: logging.Logger):
 
     out_data = []
     EXCLUDED = [r"Page \d* of \d*", r"This is a system generated statement.*", r"Date Transaction Details Type Amount"]
-    REMOVE = [r"\x00"]
+    REPLACE = {r"\x00": ":", "₹": "", "Sept": "Sep"}
 
     for line in data:
-        for remove in REMOVE:
-            line = re.sub(remove, "", line)
+        for pattern, replacement in REPLACE.items():
+            line = re.sub(pattern, replacement, line)
+        line = re.sub(r"(\d),(\d)", r"\1\2", line)
         clean = line.strip()
-        for excluded in EXCLUDED:
-            if re.match(excluded, clean):
-                logger.debug(f"Excluding line: {clean}")
-                continue
-        out_data.append(clean)        
+
+        if any(re.match(excluded, clean) for excluded in EXCLUDED):
+            logger.debug(f"Excluding line: {clean}")
+            continue
+        
+        out_data.append(clean)
+
+    with open(file, "w") as f:
+        f.write("\n".join(out_data))
 
 def build_record(r):
     # chop the record at last amount field after 7th
@@ -97,17 +102,24 @@ def build_record(r):
     # TODO test this
     nr.payee = r[2]
     nr.txn_id = r[3].split()[-1]
-    nr.utr_no = r[4].split()[-1]
     try:
         if len_r == 8:
+            nr.utr_no = r[4].split()[-1]
             nr.metadata = r[5]
             nr.payer = r[6]
             nr.kind = r[7].split()[0]
             nr.amount = float(r[7].split()[1])
-        else:
+        elif len_r == 7:
+            nr.utr_no = r[4].split()[-1]
             nr.payer = r[5]
             nr.kind = r[6].split()[0]
             nr.amount = float(r[6].split()[-1])
+        elif len_r == 6:
+            nr.metadata = r[4]
+            nr.kind = r[5].split()[0]
+            nr.amount = float(r[5].split()[-1])
+        else:
+            raise Exception("Unexpected record format with %d lines: %s" % (len_r, r))
     except Exception as e:
         logging.error(traceback.format_exc())
         logger.error(r)
@@ -130,6 +142,8 @@ if __name__ == "__main__":
         page_num = 0
         record_number = 0
         records: List[PhonePeTxn] = []
+
+        clean_file(infile, logger)
 
         with open(infile, "r") as f:
             line = f.readline()
