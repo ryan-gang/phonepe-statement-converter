@@ -38,6 +38,7 @@ class PhonePeTxn:
     payee: str = ""
     txn_id: str = ""
     utr_no: str = ""
+    metadata: str = ""
     payer: str = ""
     kind: str = ""
     currency: str = ""
@@ -53,6 +54,7 @@ class PhonePeTxn:
             self.payee,
             self.txn_id,
             self.utr_no,
+            self.metadata,
             self.payer,
             self.kind,
             self.currency,
@@ -63,8 +65,25 @@ class PhonePeTxn:
         """Note - doesn't handle escaping separator"""
         return sep.join(self.to_list())
 
+def clean_file(file: str, logger: logging.Logger):
+    f = open(file, "r")
+    data = f.readlines()
 
-def mk_record(r):
+    out_data = []
+    EXCLUDED = [r"Page \d* of \d*", r"This is a system generated statement.*", r"Date Transaction Details Type Amount"]
+    REMOVE = [r"\x00"]
+
+    for line in data:
+        for remove in REMOVE:
+            line = re.sub(remove, "", line)
+        clean = line.strip()
+        for excluded in EXCLUDED:
+            if re.match(excluded, clean):
+                logger.debug(f"Excluding line: {clean}")
+                continue
+        out_data.append(clean)        
+
+def build_record(r):
     # chop the record at last amount field after 7th
     len_r = len(r)
     for i in range(6, len_r):
@@ -74,16 +93,20 @@ def mk_record(r):
     len_r = len(r)
     nr = PhonePeTxn()
     nr.ts = datetime.datetime.strptime(r[0] + " " + r[1], "%b %d, %Y %I:%M %p")
-    nr.payee = " ".join(r[2].split()[2:]).replace("- ", "").strip()
+    # nr.payee = " ".join(r[2].split()[2:]).replace("- ", "").strip()
+    # TODO test this
+    nr.payee = r[2]
     nr.txn_id = r[3].split()[-1]
     nr.utr_no = r[4].split()[-1]
-    nr.payer = r[5].split()[-1]
-    nr.kind = r[6].split()[0]
-    nr.currency = r[6].split()[1]
     try:
         if len_r == 8:
-            nr.amount = float((r[7]))
+            nr.metadata = r[5]
+            nr.payer = r[6]
+            nr.kind = r[7].split()[0]
+            nr.amount = float(r[7].split()[1])
         else:
+            nr.payer = r[5]
+            nr.kind = r[6].split()[0]
             nr.amount = float(r[6].split()[-1])
     except Exception as e:
         logging.error(traceback.format_exc())
@@ -92,47 +115,49 @@ def mk_record(r):
     return nr
 
 
-logger = logging.getLogger(__name__)
-
 if __name__ == "__main__":
+    logger = logging.getLogger(__name__)
     logging.basicConfig(level=logging.INFO)
+
     if len(sys.argv) == 1:
         print(__doc__ % sys.argv[0])
         sys.exit(1)
+
     infiles = [f for l in sys.argv[1:] for f in glob.glob(l)]
+
     for infile in infiles:
         outfile = infile.replace(".txt", ".psv")
-        pagenu = 0
-        recnu = 0
+        page_num = 0
+        record_number = 0
         records: List[PhonePeTxn] = []
 
-        with open(infile, "r") as fi:
-            line = fi.readline()
+        with open(infile, "r") as f:
+            line = f.readline()
             rec = []
             while line:
                 l = line.strip()
                 if START_OF_RECORD_MARKER.search(l):
-                    if recnu > 0:
-                        rec = mk_record(rec)
+                    if record_number > 0:
+                        rec = build_record(rec)
                         records.append(rec)
                         logger.debug(rec.to_xsv())
-                        logger.debug("</RECORD %d>" % (recnu))
+                        logger.debug("</RECORD %d>" % (record_number))
                         rec = []
                     rec = [l]
-                    recnu += 1
-                    logger.debug("<RECORD %d>" % (recnu))
+                    record_number += 1
+                    logger.debug("<RECORD %d>" % (record_number))
                 else:
                     lr = len(rec)
                     if lr >= 1:
                         rec.append(l)
-                line = fi.readline()
-            rec = mk_record(rec)
+                line = f.readline()
+            rec = build_record(rec)
             records.append(rec)
             logger.debug(rec.to_xsv())
-            logger.debug("</RECORD %d>" % (recnu))
+            logger.debug("</RECORD %d>" % (record_number))
 
         with open(outfile, "w") as fo:
             fo.write(PhonePeTxn.header(sep="|") + "\n")
             for rec in records:
                 fo.write(rec.to_xsv(sep="|") + "\n")
-        logger.info("Created %s with %d records" % (outfile, recnu))
+        logger.info("Created %s with %d records" % (outfile, record_number))
