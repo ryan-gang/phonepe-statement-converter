@@ -1,4 +1,6 @@
 """
+https://gist.github.com/vsbabu/37275c9e45b8a496ed987e801950991a
+
 PhonePe mails a PDF wih name PhonePe_Transaction_Statement.pdf. Open, Copy-all
 and paste it into a text file.
 
@@ -37,10 +39,11 @@ class PhonePeTxn:
     currency: str = ""
     amount: float = 0.0
 
-    def header(sep="|"):
+    @staticmethod
+    def header(sep: str = "|") -> str:
         return sep.join([field.name for field in fields(PhonePeTxn)])
 
-    def to_list(self):
+    def to_list(self) -> List[str]:
         return [
             self.ts.isoformat(),
             self.payee,
@@ -51,7 +54,7 @@ class PhonePeTxn:
             self.currency,
             "%.02f" % self.amount
         ]
-    def to_xsv(self, sep="|"):
+    def to_xsv(self, sep: str = "|") -> str:
         """Note - doesn't handle escaping separator"""
         return sep.join(self.to_list())
 
@@ -84,6 +87,7 @@ def mk_record(r):
     return nr
 
 logger = logging.getLogger(__name__)
+
 if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
     if len(sys.argv) == 1:
