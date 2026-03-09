@@ -7,9 +7,7 @@ import glob
 from dataclasses import dataclass, field, fields
 from typing import List
 
-START_OF_RECORD_MARKER = re.compile(
-    r"^[A-Z][a-z][a-z]\s\d{2},\s20\d{2}$"
-)
+START_OF_RECORD_MARKER = re.compile(r"^[A-Z][a-z][a-z]\s\d{2},\s20\d{2}$")
 AMOUNT_MARKER = re.compile(r"[\d]+\.[\d]{2}$")
 EXCLUDED = [
     r"Page \d* of \d*",
@@ -29,9 +27,12 @@ Usage:
     python {0} *.txt
 """
 
+
 @dataclass
 class PhonePeTxn:
-    """A record from the statement"""
+    """
+    A record from the statement
+    """
 
     ts: datetime.datetime = field(default_factory=datetime.datetime.now)
     payee: str = ""
@@ -61,14 +62,14 @@ class PhonePeTxn:
         ]
 
     def to_xsv(self, sep: str = "|") -> str:
-        """Note - doesn't handle escaping separator"""
         return sep.join(self.to_list())
-    
+
     def to_ledger(self) -> str:
         if self.kind == "DEBIT" and "UPI Lite" in self.payer:
             return f'{self.ts.date()} ! "{self.payee}"; {self.metadata}\n    Expenses:Unknown           {self.amount:.02f} INR\n    Assets:Checking:PhonePe  \n'
         else:
             return ""
+
 
 def clean_file(file_name: str, logger: logging.Logger):
     backup_file = file_name + ".bak"
@@ -87,11 +88,12 @@ def clean_file(file_name: str, logger: logging.Logger):
         if any(re.match(excluded, clean) for excluded in EXCLUDED):
             logger.debug(f"Excluding line: {clean}")
             continue
-        
+
         out_data.append(clean)
 
     with open(file_name, "w") as f:
         f.write("\n".join(out_data))
+
 
 def build_record(r: list[str]) -> PhonePeTxn:
     # chop the record at last amount field after 7th
@@ -181,7 +183,7 @@ if __name__ == "__main__":
             for rec in records:
                 fo.write(rec.to_xsv(sep="|") + "\n")
         logger.info("Created %s with %d records" % (out_file, record_number))
-        
+
         with open(ledger_file, "w") as fo:
             for rec in records:
                 ledger_entry = rec.to_ledger()
