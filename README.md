@@ -31,3 +31,8 @@ python main.py *.txt
 - Null characters (`\x00`) and currency symbol (`₹`) are removed.
 - Numeric commas are normalized (example: `31,000` -> `31000`).
 - Records are collected in memory before files are written.
+
+## Attribution
+
+The original version of this script was taken from this gist:
+https://gist.github.com/vsbabu/37275c9e45b8a496ed987e801950991a
