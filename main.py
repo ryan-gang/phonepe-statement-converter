@@ -75,7 +75,7 @@ def clean_file(file: str, logger: logging.Logger):
     f = open(file, "r")
     data = f.readlines()
 
-    out_data = []
+    out_data: list[str] = []
     EXCLUDED = [r"Page \d* of \d*", r"This is a system generated statement.*", r"Date Transaction Details Type Amount"]
     REPLACE = {r"\x00": ":", "₹": "", "Sept": "Sep"}
 
@@ -94,7 +94,7 @@ def clean_file(file: str, logger: logging.Logger):
     with open(file, "w") as f:
         f.write("\n".join(out_data))
 
-def build_record(r):
+def build_record(r: list[str]) -> PhonePeTxn:
     # chop the record at last amount field after 7th
     len_r = len(r)
     for i in range(6, len_r):
@@ -126,8 +126,8 @@ def build_record(r):
             raise Exception("Unexpected record format with %d lines: %s" % (len_r, r))
     except Exception as e:
         logging.error(traceback.format_exc())
-        logger.error(r)
-        logger.error(len(r))
+        logger.error(r, len(r))
+        logger.error(e)
     return nr
 
 
@@ -136,13 +136,14 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
 
     if len(sys.argv) == 1:
-        print(__doc__ % sys.argv[0])
+        print(__doc__.format(sys.argv[0])) # type: ignore
         sys.exit(1)
 
     infiles = [f for l in sys.argv[1:] for f in glob.glob(l)]
 
     for infile in infiles:
-        outfile = infile.replace(".txt", ".psv")
+        out_file = infile.replace(".txt", ".psv")
+        ledger_file = infile.replace(".txt", ".ledger")
         page_num = 0
         record_number = 0
         records: List[PhonePeTxn] = []
@@ -176,16 +177,16 @@ if __name__ == "__main__":
             logger.debug(rec.to_xsv())
             logger.debug("</RECORD %d>" % (record_number))
 
-        with open(outfile, "w") as fo:
+        with open(out_file, "w") as fo:
             fo.write(PhonePeTxn.header(sep="|") + "\n")
 
             for rec in records:
                 fo.write(rec.to_xsv(sep="|") + "\n")
         
-        with open(outfile.replace(".psv", ".ledger"), "w") as fo:
+        with open(ledger_file, "w") as fo:
             for rec in records:
                 ledger_entry = rec.to_ledger()
                 if ledger_entry:
                     fo.write(ledger_entry + "\n")
 
-        logger.info("Created %s with %d records" % (outfile, record_number))
+        logger.info("Created %s with %d records" % (out_file, record_number))
