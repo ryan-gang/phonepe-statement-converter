@@ -64,6 +64,12 @@ class PhonePeTxn:
     def to_xsv(self, sep: str = "|") -> str:
         """Note - doesn't handle escaping separator"""
         return sep.join(self.to_list())
+    
+    def to_ledger(self) -> str:
+        if self.kind == "DEBIT" and "UPI Lite" in self.payer:
+            return f'{self.ts.date()} ! "{self.payee}"; {self.metadata}\n    Expenses:Unknown           {self.amount:.02f} INR\n    Assets:Checking:PhonePe  \n'
+        else:
+            return ""
 
 def clean_file(file: str, logger: logging.Logger):
     f = open(file, "r")
@@ -98,9 +104,7 @@ def build_record(r):
     len_r = len(r)
     nr = PhonePeTxn()
     nr.ts = datetime.datetime.strptime(r[0] + " " + r[1], "%b %d, %Y %I:%M %p")
-    # nr.payee = " ".join(r[2].split()[2:]).replace("- ", "").strip()
-    # TODO test this
-    nr.payee = r[2]
+    nr.payee = " ".join(r[2].split()[2:]).replace("- ", "").strip()
     nr.txn_id = r[3].split()[-1]
     try:
         if len_r == 8:
@@ -167,11 +171,21 @@ if __name__ == "__main__":
                 line = f.readline()
             rec = build_record(rec)
             records.append(rec)
+            records = records[::-1]
+
             logger.debug(rec.to_xsv())
             logger.debug("</RECORD %d>" % (record_number))
 
         with open(outfile, "w") as fo:
             fo.write(PhonePeTxn.header(sep="|") + "\n")
+
             for rec in records:
                 fo.write(rec.to_xsv(sep="|") + "\n")
+        
+        with open(outfile.replace(".psv", ".ledger"), "w") as fo:
+            for rec in records:
+                ledger_entry = rec.to_ledger()
+                if ledger_entry:
+                    fo.write(ledger_entry + "\n")
+
         logger.info("Created %s with %d records" % (outfile, record_number))
