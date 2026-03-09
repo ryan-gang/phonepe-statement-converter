@@ -1,18 +1,22 @@
-"""
-https://gist.github.com/vsbabu/37275c9e45b8a496ed987e801950991a
+"""Convert copied PhonePe statement text files into pipe-separated records.
 
-PhonePe mails a PDF wih name PhonePe_Transaction_Statement.pdf. Open, Copy-all
-and paste it into a text file.
+Input
+1. Download your PhonePe statement PDF.
+2. Copy all text from the PDF and paste it into one or more `.txt` files.
 
-Now call the script with input files listed out or with shell wildcards.
-    python %s PhonePe_Text_File_1.txt PhonePe_Text_File_2.txt ...
+Usage
+    python {0} PhonePe_Text_File_1.txt PhonePe_Text_File_2.txt
+    python {0} *.txt
 
-For each input file, a corresponding .psv file will be created. The content of these
-have the following format.
-   ts|payee|txnid|utr|source|kind|currency|amount
+Output
+For each input file, this script writes:
+1. `<name>.psv` with columns:
+   ts|payee|txn_id|utr_no|metadata|payer|kind|currency|amount
+2. `<name>.ledger` with simple ledger entries for selected debits.
 
-NOTE Records from each file are accumulated in memory before writing to output. So if you have a
-     very large file, you need sufficient memory.
+Notes
+1. Records are accumulated in memory before writing output.
+2. The parser tolerates common statement noise (headers, null bytes, month variants).
 """
 
 import re
@@ -21,20 +25,29 @@ import logging
 import datetime
 import sys
 import glob
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing import List
 
 START_OF_RECORD_MARKER = re.compile(
     r"^[A-Z][a-z][a-z]\s\d{2},\s20\d{2}$"
-)  # we've a Y2.1K problem
+)
 AMOUNT_MARKER = re.compile(r"[\d]+\.[\d]{2}$")
-
+EXCLUDED = [
+    r"Page \d* of \d*",
+    r"This is a system generated statement.*",
+    r"Date Transaction Details Type Amount",
+]
+REPLACE = {
+    r"\x00": "",
+    "₹": "",
+    "Sept": "Sep",
+}
 
 @dataclass
 class PhonePeTxn:
     """A record from the statement"""
 
-    ts: datetime.datetime = datetime.datetime.now()
+    ts: datetime.datetime = field(default_factory=datetime.datetime.now)
     payee: str = ""
     txn_id: str = ""
     utr_no: str = ""
@@ -71,14 +84,14 @@ class PhonePeTxn:
         else:
             return ""
 
-def clean_file(file: str, logger: logging.Logger):
-    f = open(file, "r")
-    data = f.readlines()
+def clean_file(file_name: str, logger: logging.Logger):
+    backup_file = file_name + ".bak"
+    with open(file_name, "r") as f:
+        data = f.readlines()
+    with open(backup_file, "w") as f:
+        f.write("".join(data))
 
     out_data: list[str] = []
-    EXCLUDED = [r"Page \d* of \d*", r"This is a system generated statement.*", r"Date Transaction Details Type Amount"]
-    REPLACE = {r"\x00": ":", "₹": "", "Sept": "Sep"}
-
     for line in data:
         for pattern, replacement in REPLACE.items():
             line = re.sub(pattern, replacement, line)
@@ -91,7 +104,7 @@ def clean_file(file: str, logger: logging.Logger):
         
         out_data.append(clean)
 
-    with open(file, "w") as f:
+    with open(file_name, "w") as f:
         f.write("\n".join(out_data))
 
 def build_record(r: list[str]) -> PhonePeTxn:
@@ -179,14 +192,13 @@ if __name__ == "__main__":
 
         with open(out_file, "w") as fo:
             fo.write(PhonePeTxn.header(sep="|") + "\n")
-
             for rec in records:
                 fo.write(rec.to_xsv(sep="|") + "\n")
+        logger.info("Created %s with %d records" % (out_file, record_number))
         
         with open(ledger_file, "w") as fo:
             for rec in records:
                 ledger_entry = rec.to_ledger()
                 if ledger_entry:
                     fo.write(ledger_entry + "\n")
-
-        logger.info("Created %s with %d records" % (out_file, record_number))
+        logger.info("Created %s with %d records" % (ledger_file, record_number))
