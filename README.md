@@ -18,7 +18,6 @@ For each input text file, the script creates:
 ## Usage
 
 ```bash
-python main.py PhonePe_Text_File_1.txt PhonePe_Text_File_2.txt
 python main.py *.txt
 ```
 

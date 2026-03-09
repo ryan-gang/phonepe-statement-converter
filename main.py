@@ -40,7 +40,7 @@ class PhonePeTxn:
     metadata: str = ""
     payer: str = ""
     kind: str = ""
-    currency: str = ""
+    currency: str = "₹"
     amount: float = 0.0
 
     @staticmethod
