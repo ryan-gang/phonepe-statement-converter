@@ -1,24 +1,3 @@
-"""Convert copied PhonePe statement text files into pipe-separated records.
-
-Input
-1. Download your PhonePe statement PDF.
-2. Copy all text from the PDF and paste it into one or more `.txt` files.
-
-Usage
-    python {0} PhonePe_Text_File_1.txt PhonePe_Text_File_2.txt
-    python {0} *.txt
-
-Output
-For each input file, this script writes:
-1. `<name>.psv` with columns:
-   ts|payee|txn_id|utr_no|metadata|payer|kind|currency|amount
-2. `<name>.ledger` with simple ledger entries for selected debits.
-
-Notes
-1. Records are accumulated in memory before writing output.
-2. The parser tolerates common statement noise (headers, null bytes, month variants).
-"""
-
 import re
 import traceback
 import logging
@@ -42,6 +21,13 @@ REPLACE = {
     "₹": "",
     "Sept": "Sep",
 }
+
+USAGE = """Convert copied PhonePe statement text files into pipe-separated records.
+
+Usage:
+    python {0} PhonePe_Text_File_1.txt PhonePe_Text_File_2.txt
+    python {0} *.txt
+"""
 
 @dataclass
 class PhonePeTxn:
@@ -149,7 +135,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
 
     if len(sys.argv) == 1:
-        print(__doc__.format(sys.argv[0])) # type: ignore
+        print(USAGE.format(sys.argv[0]))
         sys.exit(1)
 
     infiles = [f for l in sys.argv[1:] for f in glob.glob(l)]
